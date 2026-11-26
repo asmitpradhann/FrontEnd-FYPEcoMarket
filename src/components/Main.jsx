@@ -179,12 +179,14 @@ export default function Main() {
         const initializeUser = async () => {
             const userInfo = getUserFromToken();
 
-            try {
-                const cartCount = await cartService.getCartCount();
-                setCartItems(cartCount);
-            } catch (error) {
-                console.error('Error getting cart count:', error);
-                setCartItems(0);
+            if (userInfo) {
+                try {
+                    const cartCount = await cartService.getCartCount();
+                    setCartItems(cartCount);
+                } catch (error) {
+                    console.error('Error getting cart count:', error);
+                    setCartItems(0);
+                }
             }
 
             // Initialize wishlist
@@ -356,6 +358,10 @@ export default function Main() {
 
     // Fetch leaderboard top 5
     useEffect(() => {
+        if (!localStorage.getItem('access')) {  // leaderboard needs login
+            setLeaderboardLoading(false);
+            return;
+        }
         axiosInstance.get('/auth/green-points/leaderboard/')
             .then(res => setLeaderboardData(res.data.leaderboard.slice(0, 5)))
             .catch(() => setLeaderboardData([]))
@@ -564,6 +570,12 @@ export default function Main() {
                                 <span className="badge">
                                     {cartItems}</span>
                             </div>
+                            {!userLoading && !user ? (
+                            <div className="nav-actions">
+                                <button className="btn btn-login" onClick={() => navigate('/login')}>Login</button>
+                                <button className="btn btn-signup" onClick={() => navigate('/register')}>Sign Up</button>
+                            </div>
+                            ) : (
                             <div className="user-menu-container">
                                 <div className="user-menu"
                                     onClick={
@@ -622,6 +634,7 @@ export default function Main() {
                                     </div>
                                 )
                             } </div>
+                            )}
                         </div>
                     </nav>
                 </div>
