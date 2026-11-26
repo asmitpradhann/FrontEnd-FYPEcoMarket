@@ -51,6 +51,11 @@ function App() {
         <Route path="/reset-password/:uid/:token" element={<ResetPassword />} />
         <Route path="/verify-email" element={<EmailVerification />} />
 
+        {/* Product browsing is public (guests can view products) */}
+        <Route path="/main" element={<Main />} />
+        <Route path="/product/:id" element={<ProductDetail />} />
+        <Route path="/view-all" element={<ViewAll />} />
+
         {/* Protected Routes */}
         <Route path="/home" element={
           <ProtectedRoute>
@@ -58,17 +63,7 @@ function App() {
           </ProtectedRoute>
         } />
 
-        <Route path="/main" element={
-          <ProtectedRoute>
-            <Main />
-          </ProtectedRoute>
-        } />
 
-        <Route path="/product/:id" element={
-          <ProtectedRoute>
-            <ProductDetail />
-          </ProtectedRoute>
-        } />
 
         <Route path="/cart" element={
           <ProtectedRoute>
@@ -94,11 +89,6 @@ function App() {
           </ProtectedRoute>
         } />
 
-        <Route path="/view-all" element={
-          <ProtectedRoute>
-            <ViewAll />
-          </ProtectedRoute>
-        } />
 
         <Route path="/wishlist" element={
           <ProtectedRoute>

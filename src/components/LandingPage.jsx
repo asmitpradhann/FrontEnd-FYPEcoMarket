@@ -37,6 +37,7 @@ export default function LandingPage() {
         
 
            {!isloggedIn ?  <div className="nav-actions">
+              <Link to="/main" className="btn btn-login">Browse Products</Link>
               <Link to="/login" className="btn btn-login">Login</Link>
               <Link to="/register" className="btn btn-signup">Sign Up</Link>
             </div>:
@@ -62,7 +63,7 @@ export default function LandingPage() {
                 Discover eco-friendly products that help protect our planet.
                 EcoMarket connects conscious consumers with sustainable sellers.
               </p>
-              <Link to="/register" className="btn btn-hero">
+              <Link to="/main" className="btn btn-hero">
                 Start Shopping <i className="fas fa-arrow-right"></i>
               </Link>
             </div>
