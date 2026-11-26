@@ -6,6 +6,8 @@ import { cartService } from '../services/cartService';
 import { wishlistService } from '../services/wishlistService';
 import { getImageUrl, handleImageError } from '../utils/imageHelper';
 import Header from './Header';
+import ProductCard from './ProductCard';
+import Footer from './Footer';
 import '../styles/ProductDetail.css';
 import '../styles/Header.css';
 
@@ -28,6 +30,7 @@ const ProductDetail = () => {
   const [ratingCount, setRatingCount] = useState(0);
   const [reviewText, setReviewText] = useState('');
   const [userReviews, setUserReviews] = useState([]);
+  const [canReview, setCanReview] = useState(false); // true only if user has a delivered order for this product
   const [similarProducts, setSimilarProducts] = useState([]);
   const similarProductsScrollRef = useRef(null);
   const [canScrollLeftSimilar, setCanScrollLeftSimilar] = useState(false);
@@ -53,6 +56,16 @@ const ProductDetail = () => {
     const fetchProduct = async () => {
       try {
         setLoading(true);
+
+        // Reset rating state for the new product
+        setUserRating(0);
+        setReviewText('');
+        setHasRated(false);
+        setUserReviews([]);
+        setAverageRating(0);
+        setRatingCount(0);
+        setCanReview(false);
+
         const response = await axiosInstance.get(`/products/${id}/`);
         setProduct(response.data);
         setError(null);
@@ -64,6 +77,7 @@ const ProductDetail = () => {
         const token = localStorage.getItem('access');
         if (token) {
           await fetchUserRating();
+          await fetchCanReview();
         }
       } catch (err) {
         console.error('Error fetching product:', err);
@@ -77,34 +91,6 @@ const ProductDetail = () => {
       fetchProduct();
     }
   }, [id]);
-
-  // Sample reviews data (in real app, this would also come from API)
-  const reviews = [
-    {
-      id: 1,
-      name: "Sarah Miller",
-      avatar: "SM",
-      date: "November 15, 2026",
-      rating: 5,
-      content: "Excellent product! Great quality and eco-friendly. Highly recommended!"
-    },
-    {
-      id: 2,
-      name: "Ethan Johnson",
-      avatar: "EJ",
-      date: "November 8, 2026",
-      rating: 4.5,
-      content: "Good quality product. Fast delivery and great customer service."
-    },
-    {
-      id: 3,
-      name: "Alex Morgan",
-      avatar: "AM",
-      date: "October 25, 2026",
-      rating: 4,
-      content: "Decent product. Love the eco-friendly aspect. Will buy again."
-    }
-  ];
 
   // Fetch ratings
   const fetchRatings = async () => {
@@ -129,6 +115,17 @@ const ProductDetail = () => {
       }
     } catch (error) {
       console.error('Error fetching user rating:', error);
+    }
+  };
+
+  // Check if the current user is eligible to leave a review
+  const fetchCanReview = async () => {
+    try {
+      const response = await axiosInstance.get(`/products/${id}/can-review/`);
+      setCanReview(response.data.can_review);
+    } catch (error) {
+      console.error('Error checking review eligibility:', error);
+      setCanReview(false);
     }
   };
 
@@ -432,15 +429,39 @@ const ProductDetail = () => {
 
           {/* Product Details */}
           <div className="product-details">
-            <div className="category">Eco-Friendly Product</div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+              <div className="category">🌿 Eco-Friendly</div>
+              {product.eco_category_detail && (
+                <div className="category" style={{ background: '#e3f2fd', color: '#1565c0' }}>
+                  {product.eco_category_detail.name}
+                </div>
+              )}
+              {product.product_category_detail && (
+                <div className="category" style={{ background: '#fce4ec', color: '#880e4f' }}>
+                  {product.product_category_detail.name}
+                </div>
+              )}
+            </div>
             <h1 className="product-title">{product.name}</h1>
+
+            {/* Seller */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
+              <span style={{ background: '#f5f5f5', padding: '5px 14px', borderRadius: '20px', fontWeight: 700, fontSize: '0.82rem', color: '#444', border: '1px solid #e0e0e0' }}>
+                🏪 {product.seller_name || 'Ecomarket Seller'}
+              </span>
+              {product.is_validated && (
+                <span style={{ background: '#e8f5e9', padding: '5px 12px', borderRadius: '20px', fontWeight: 700, fontSize: '0.78rem', color: '#2E7D32', border: '1px solid #c8e6c9' }}>
+                  ✓ Verified
+                </span>
+              )}
+            </div>
             
             <div className="rating">
               <div className="stars">
-                {renderStars(averageRating || product.rating || 4.5)}
+                {renderStars(averageRating || product.rating || 0)}
               </div>
               <span className="rating-text">
-                {averageRating || product.rating || 4.5} ({ratingCount} reviews)
+                {averageRating ? averageRating.toFixed(1) : (product.rating || 0)} ({ratingCount} review{ratingCount !== 1 ? 's' : ''})
               </span>
             </div>
             
@@ -456,7 +477,7 @@ const ProductDetail = () => {
             
             <div className="stock">
               <i className="fas fa-check-circle"></i>
-              <span>In Stock - {product.stock || 0} items available</span>
+              <span>{product.stock > 0 ? `${product.stock} items in stock` : 'Out of stock'}</span>
             </div>
             
             <div className="description">
@@ -464,12 +485,30 @@ const ProductDetail = () => {
             </div>
             
             <ul className="features">
-              <li><FaLeaf style={{color: '#2E7D32'}} /> Eco-friendly and sustainable</li>
-              <li><FaShieldAlt style={{color: '#2E7D32'}} /> High quality materials</li>
-              <li><FaRecycle style={{color: '#2E7D32'}} /> Environmentally conscious</li>
-              <li><FaTruck style={{color: '#2E7D32'}} /> Fast and secure delivery</li>
+              <li><FaLeaf /> Eco-friendly and sustainable</li>
+              <li><FaShieldAlt /> High quality materials</li>
+              <li><FaRecycle /> Environmentally conscious</li>
+              <li><FaTruck /> Fast and secure delivery</li>
             </ul>
             
+            {/* Trust strip */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '18px' }}>
+              {[
+                { icon: '🚚', label: 'Free delivery', sub: 'On orders over Rs 700' },
+                { icon: '💬', label: 'Chat with seller', sub: 'Ask questions directly' },
+                { icon: '🔒', label: 'Secure payment', sub: 'eSewa & Khalti' },
+                { icon: '🌿', label: 'Eco certified', sub: 'Verified sustainable' },
+              ].map(({ icon, label, sub }) => (
+                <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#fafafa', border: '1px solid #eee', borderRadius: '10px', padding: '10px 12px' }}>
+                  <span style={{ fontSize: '1.2rem' }}>{icon}</span>
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1a1a2e' }}>{label}</div>
+                    <div style={{ fontSize: '0.7rem', color: '#888' }}>{sub}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
             {/* Add to Cart Section */}
             <div className="cart-controls">
               {product.is_validated ? (
@@ -534,50 +573,54 @@ const ProductDetail = () => {
 
           
           
-          {/* Rate the Product Section */}
-          <div className="rate-product-box">
-            <span className="rate-label">Rate the product:</span>
-            <div className="interactive-stars">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <i
-                  key={star}
-                  className={`fas fa-star ${
-                    star <= (hoverRating || userRating) ? 'active' : ''
-                  }`}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(0)}
-                  onClick={() => handleStarClick(star)}
-                  style={{ cursor: 'pointer' }}
-                ></i>
-              ))}
-              {hasRated && (
-                <span className="your-rating-text">Your rating: {userRating}★</span>
-              )}
+          {/* Rate the Product Section — only shown to eligible buyers */}
+          {canReview && (
+            <div className="rate-product-box">
+              <span className="rate-label">Rate the product:</span>
+              <div className="interactive-stars">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <i
+                    key={star}
+                    className={`fas fa-star ${
+                      star <= (hoverRating || userRating) ? 'active' : ''
+                    }`}
+                    onMouseEnter={() => setHoverRating(star)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    onClick={() => handleStarClick(star)}
+                    style={{ cursor: 'pointer' }}
+                  ></i>
+                ))}
+                {hasRated && (
+                  <span className="your-rating-text">Your rating: {userRating}★</span>
+                )}
+              </div>
+
+              {/* Review Comment Section */}
+              <div className="review-input-section">
+                <textarea
+                  className="review-textarea"
+                  placeholder="Share your thoughts about this product... (optional)"
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  rows="3"
+                />
+                <button
+                  className="post-review-btn"
+                  onClick={handlePostReview}
+                  disabled={userRating === 0}
+                >
+                  <i className="fas fa-paper-plane"></i>
+                  {hasRated ? 'Update Review' : 'Post Review'}
+                </button>
+              </div>
             </div>
-          
-            {/* Review Comment Section */}
-            <div className="review-input-section">
-              <textarea
-                className="review-textarea"
-                placeholder="Share your thoughts about this product... (optional)"
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
-                rows="3"
-              />
-              <button 
-                className="post-review-btn"
-                onClick={handlePostReview}
-                disabled={userRating === 0}
-              >
-                <i className="fas fa-paper-plane"></i>
-                {hasRated ? 'Update Review' : 'Post Review'}
-              </button>
-            </div>
-          </div>
+          )}
           
           <div className="reviews-container">
-            {userReviews.length > 0 ? (
-              userReviews.map((review) => (
+            {userReviews.filter(r => r.review && r.review.trim()).length > 0 ? (
+              userReviews
+                .filter(r => r.review && r.review.trim())
+                .map((review) => (
                 <div key={review.id} className="review">
                   <div className="review-header">
                     <div className="reviewer">
@@ -593,15 +636,16 @@ const ProductDetail = () => {
                         </div>
                       </div>
                     </div>
-                    <div className="review-stars">
-                      {renderStars(review.rating)}
-                    </div>
+                    {/* Stars only shown if they also left a rating */}
+                    {review.rating > 0 && (
+                      <div className="review-stars">
+                        {renderStars(review.rating)}
+                      </div>
+                    )}
                   </div>
-                  {review.review && (
-                    <div className="review-content">
-                      <p>{review.review}</p>
-                    </div>
-                  )}
+                  <div className="review-content">
+                    <p>{review.review}</p>
+                  </div>
                 </div>
               ))
             ) : (
@@ -624,32 +668,13 @@ const ProductDetail = () => {
             <FaChevronLeft />
           </button>
           
-          <div className="products-grid-scroll" ref={similarProductsScrollRef}>
-            {similarProducts.map((similarProduct) => (
-              <div key={similarProduct.id} className="product-card">
-                <div className="product-card-img" onClick={() => navigate(`/product/${similarProduct.id}`)}>
-                  <img 
-                    src={getImageUrl(similarProduct.image_url, similarProduct.image)} 
-                    alt={similarProduct.name}
-                    onError={handleImageError}
-                  />
-                </div>
-                <div className="product-card-content">
-                  <h3 className="product-card-title" onClick={() => navigate(`/product/${similarProduct.id}`)}>{similarProduct.name}</h3>
-                  <div className="product-card-price">
-                    <span className="product-card-current">Rs {Math.round(similarProduct.price)}</span>
-                    {similarProduct.oldPrice && (
-                      <span className="product-card-old">Rs {Math.round(similarProduct.oldPrice)}</span>
-                    )}
-                  </div>
-                  <button 
-                    className="add-to-cart-btn"
-                    onClick={() => addProductToCart(similarProduct, similarProduct.name)}
-                  >
-                    <i className="fas fa-cart-plus"></i>
-                    Add to Cart
-                  </button>
-                </div>
+          <div className="products-grid-scroll" ref={similarProductsScrollRef} style={{ display: 'flex', gap: 16, overflowX: 'auto', padding: '10px 0', scrollbarWidth: 'none' }}>
+            {similarProducts.map(similarProduct => (
+              <div key={similarProduct.id} style={{ flex: '0 0 220px', minWidth: 220 }}>
+                <ProductCard
+                  product={similarProduct}
+                  onWishlistToggle={() => {}}
+                />
               </div>
             ))}
           </div>
@@ -665,11 +690,7 @@ const ProductDetail = () => {
       </div>
 
       {/* Footer */}
-      <div className="footer">
-        <div className="container">
-          <p>&copy; 2026 Ecomarket. All rights reserved. | Sustainable shopping for a better planet.</p>
-        </div>
-      </div>
+      <Footer />
     </div>
   );
 };

@@ -1,25 +1,55 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { FaHome, FaChevronRight, FaHeart, FaShoppingCart, FaTrash, FaStar } from 'react-icons/fa';
 import { wishlistService } from '../services/wishlistService';
 import { cartService } from '../services/cartService';
+import axiosInstance from '../services/axiosInstance';
 import { getImageUrl, handleImageError } from '../utils/imageHelper';
 import Header from './Header';
 import '../styles/Wishlist.css';
+import Footer from './Footer';
+import { showConfirm, showToast } from './Toast';
 
 const Wishlist = () => {
     const navigate = useNavigate();
     const [wishlistItems, setWishlistItems] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showMessage, setShowMessage] = useState('');
 
     useEffect(() => {
-        const loadWishlist = () => {
+        const loadWishlist = async () => {
             try {
-                const items = wishlistService.getWishlist();
-                setWishlistItems(items);
+                const saved = wishlistService.getWishlist();
+                if (saved.length === 0) { setWishlistItems([]); setLoading(false); return; }
+
+                // Fetch fresh product data for all wishlisted IDs
+                const ids = saved.map(i => i.id);
+                const results = await Promise.allSettled(
+                    ids.map(id => axiosInstance.get(`/products/${id}/`))
+                );
+
+                const fresh = results.map((res, idx) => {
+                    if (res.status === 'fulfilled') {
+                        const p = res.value.data;
+                        return {
+                            id: p.id,
+                            name: p.name,
+                            price: p.price,
+                            image: p.image_url || p.image,
+                            image_url: p.image_url,
+                            category: p.category_display || p.eco_category_detail?.name || p.category || '—',
+                            seller: p.seller_name || '—',
+                            rating: p.rating || 0,
+                            rating_count: p.rating_count || 0,
+                        };
+                    }
+                    // product may have been deleted — keep saved snapshot
+                    return saved[idx];
+                });
+
+                setWishlistItems(fresh);
             } catch (error) {
                 console.error('Error loading wishlist:', error);
+                setWishlistItems(wishlistService.getWishlist());
             } finally {
                 setLoading(false);
             }
@@ -32,20 +62,20 @@ const Wishlist = () => {
         wishlistService.removeFromWishlist(productId);
         const updatedItems = wishlistService.getWishlist();
         setWishlistItems(updatedItems);
-        displayMessage('Item removed from wishlist');
+        showToast('Item removed from wishlist', 'info');
     };
 
     const addToCart = async (item) => {
         try {
             await cartService.addToCart(item.id, 1);
-            displayMessage(`"${item.name}" added to cart!`);
+            showToast(`"${item.name}" added to cart!`, 'success');
         } catch (error) {
             console.error('Error adding to cart:', error);
             if (error.response?.status === 401) {
-                displayMessage('Please login to add items to cart');
+                showToast('Please login to add items to cart', 'warning');
                 setTimeout(() => navigate('/login'), 2000);
             } else {
-                displayMessage('Error adding item to cart');
+                showToast('Error adding item to cart', 'error');
             }
         }
     };
@@ -55,24 +85,19 @@ const Wishlist = () => {
             for (const item of wishlistItems) {
                 await cartService.addToCart(item.id, 1);
             }
-            displayMessage(`Added ${wishlistItems.length} items to cart!`);
+            showToast(`Added ${wishlistItems.length} items to cart!`, 'success');
         } catch (error) {
             console.error('Error adding items to cart:', error);
-            displayMessage('Error adding some items to cart');
+            showToast('Error adding some items to cart', 'error');
         }
     };
 
     const clearWishlist = () => {
-        if (window.confirm('Are you sure you want to clear your entire wishlist?')) {
+        showConfirm('Are you sure you want to clear your entire wishlist?', () => {
             wishlistService.clearWishlist();
             setWishlistItems([]);
-            displayMessage('Wishlist cleared');
-        }
-    };
-
-    const displayMessage = (text) => {
-        setShowMessage(text);
-        setTimeout(() => setShowMessage(''), 3000);
+            showToast('Wishlist cleared', 'info');
+        });
     };
 
     const renderStars = (rating) => {
@@ -126,13 +151,6 @@ const Wishlist = () => {
                     </div>
                 </div>
             </div>
-
-            {/* Message Display */}
-            {showMessage && (
-                <div className="message-popup">
-                    {showMessage}
-                </div>
-            )}
 
             <div className="container">
                 {/* Wishlist Header */}
@@ -196,19 +214,20 @@ const Wishlist = () => {
                                     
                                     <div className="item-rating">
                                         <div className="stars">
-                                            {renderStars(item.eco_rating || 4.5)}
+                                            {renderStars(item.rating || 0)}
                                         </div>
-                                        <span className="rating-text">({item.reviews || 100} reviews)</span>
+                                        <span className="rating-text">
+                                            {item.rating > 0
+                                                ? `${item.rating.toFixed(1)} ★ (${item.rating_count || 0} reviews)`
+                                                : 'No ratings yet'}
+                                        </span>
                                     </div>
                                     
                                     <div className="item-price">
                                         <span className="current-price">Rs {Math.round(item.price)}</span>
-                                        {item.oldPrice && (
-                                            <span className="old-price">Rs {Math.round(item.oldPrice)}</span>
-                                        )}
                                     </div>
                                     
-                                    <div className="item-seller">by {item.seller}</div>
+                                    <div className="item-seller">by {item.seller || '—'}</div>
                                     
                                     <div className="item-actions">
                                         <button 
@@ -232,12 +251,7 @@ const Wishlist = () => {
                 )}
             </div>
 
-            {/* Footer */}
-            <footer className="footer">
-                <div className="container">
-                    <p>&copy; 2026 Ecomarket. All rights reserved. | Sustainable shopping for a better planet.</p>
-                </div>
-            </footer>
+            <Footer />
         </div>
     );
 };

@@ -1,4 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { ToastContainer, ConfirmDialog } from "./components/Toast";
+import axiosInstance from "./services/axiosInstance";
 
 import LandingPage from "./components/LandingPage";
 import Home from "./components/Home";
@@ -21,10 +24,23 @@ import Wishlist from "./components/Wishlist";
 import SellerDashboard from "./components/SellerDashboard";
 import OrderTracking from "./components/OrderTracking";
 import Chat from "./components/Chat";
+import AdminDashboard from "./components/AdminDashboard";
+import AdminLogin from "./components/AdminLogin";
+import Leaderboard from "./components/Leaderboard";
 
 function App() {
+  // Keep Neon DB awake by pinging every 4 minutes
+  useEffect(() => {
+    const ping = () => axiosInstance.get('/ping/').catch(() => {});
+    ping(); // ping immediately on load
+    const interval = setInterval(ping, 4 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <BrowserRouter>
+      <ToastContainer />
+      <ConfirmDialog />
       <Routes>
 
         {/* Public Pages */}
@@ -115,9 +131,23 @@ function App() {
           </ProtectedRoute>
         } />
 
-        <Route path="/chat/:orderId" element={
+        <Route path="/chat/:orderId/:sellerId" element={
           <ProtectedRoute>
             <Chat />
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin-login" element={<AdminLogin />} />
+
+        <Route path="/admin-dashboard" element={
+          <ProtectedRoute>
+            <AdminDashboard />
+          </ProtectedRoute>
+        } />
+
+        <Route path="/leaderboard" element={
+          <ProtectedRoute>
+            <Leaderboard />
           </ProtectedRoute>
         } />
 

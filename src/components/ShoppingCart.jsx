@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import API_BASE_URL from "../config";
 import { FaArrowLeft, FaHome, FaChevronRight, FaShoppingCart, FaLeaf, FaMinus, FaPlus, FaTrash, FaLock, FaCheckCircle } from 'react-icons/fa';
 import { getUserFromToken } from '../utils/auth';
 import { cartService } from '../services/cartService';
@@ -7,6 +8,9 @@ import { getImageUrl, handleImageError } from '../utils/imageHelper';
 import Header from './Header';
 import '../styles/ShoppingCart.css';
 import '../styles/Header.css';
+import Footer from './Footer';
+import { showToast } from './Toast';
+import { showConfirm } from './Toast';
 
 const ShoppingCart = () => {
   const navigate = useNavigate();
@@ -17,6 +21,8 @@ const ShoppingCart = () => {
   const [user, setUser] = useState(null);
   const [showMessage, setShowMessage] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [visibleOrders, setVisibleOrders] = useState(5);
+  const ORDER_PAGE_SIZE = 5;
 
   // Initialize user and fetch cart
   useEffect(() => {
@@ -49,7 +55,7 @@ const ShoppingCart = () => {
   const fetchOrderHistory = async () => {
     setHistoryLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/orders/history/', {
+      const response = await fetch(`${API_BASE_URL}/api/orders/history/`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('access')}`,
           'Content-Type': 'application/json'
@@ -122,7 +128,7 @@ const ShoppingCart = () => {
     
     console.log(`Subtotal: ${subtotal}, Total Items: ${totalItems}`); // Debug log
     
-    const shipping = 75; // Rs 75 flat shipping per order
+    const shipping = subtotal >= 700 ? 0 : 75; // Free delivery on orders over Rs 700
     const tax = subtotal * 0.13; // 
     const total = subtotal + shipping + tax;
     const ecoSavings = subtotal * 0.02; // 2% eco savings estimate
@@ -130,7 +136,7 @@ const ShoppingCart = () => {
     return { subtotal, totalItems, shipping, tax, total, ecoSavings };
   };
 
-  // Update quantity
+    // Update quantity
   const updateQuantity = async (itemId, change) => {
     const item = cartItems.find(item => item.id === itemId);
     if (!item) return;
@@ -146,49 +152,47 @@ const ShoppingCart = () => {
       displayMessage(`Only ${item.product.stock} items available in stock`);
       return;
     }
-    
+
+    // Update local state immediately so totals recalculate instantly
+    setCartItems(prev => prev.map(cartItem =>
+      cartItem.id === itemId
+        ? { ...cartItem, quantity: newQuantity, total_price: cartItem.product.price * newQuantity }
+        : cartItem
+    ));
+
     try {
-      // Update cart using Django API
       await cartService.updateCartItem(itemId, newQuantity);
-      
-      // Update local state
-      const updatedItems = cartItems.map(cartItem => 
-        cartItem.id === itemId 
-          ? { ...cartItem, quantity: newQuantity }
-          : cartItem
-      );
-      setCartItems(updatedItems);
       displayMessage(`Updated quantity to ${newQuantity}`);
     } catch (error) {
       console.error('Error updating quantity:', error);
+      // Revert on failure
+      setCartItems(prev => prev.map(cartItem =>
+        cartItem.id === itemId
+          ? { ...cartItem, quantity: item.quantity, total_price: item.total_price }
+          : cartItem
+      ));
       displayMessage('Error updating quantity. Please try again.');
     }
   };
 
   // Remove from cart
   const handleRemoveFromCart = async (itemId) => {
-    if (!window.confirm('Are you sure you want to remove this item from your cart?')) {
-      return;
-    }
-    
-    try {
-      // Remove item using Django API
-      await cartService.removeFromCart(itemId);
-      
-      // Update local state
-      const updatedItems = cartItems.filter(item => item.id !== itemId);
-      setCartItems(updatedItems);
-      displayMessage('Item removed from cart');
-    } catch (error) {
-      console.error('Error removing item:', error);
-      displayMessage('Error removing item. Please try again.');
-    }
+    showConfirm('Remove this item from your cart?', async () => {
+      try {
+        await cartService.removeFromCart(itemId);
+        setCartItems(prev => prev.filter(item => item.id !== itemId));
+        displayMessage('Item removed from cart');
+      } catch (error) {
+        console.error('Error removing item:', error);
+        displayMessage('Error removing item. Please try again.');
+      }
+    });
   };
 
   // Proceed to checkout
   const proceedToCheckout = () => {
     if (cartItems.length === 0) {
-      alert('Your cart is empty. Add some eco-friendly products first!');
+      showToast('Your cart is empty. Add some eco-friendly products first!', 'warning');
       return;
     }
     
@@ -336,11 +340,18 @@ const ShoppingCart = () => {
                   </div>
                   
                   <div className="summary-row">
-                    <span className="summary-label">Shipping</span>
-                    <span className="summary-value">
-                      Rs {Math.round(shipping)}
+                    <span className="summary-label">Delivery</span>
+                    <span className="summary-value" style={{ color: shipping === 0 ? '#2E7D32' : undefined, fontWeight: shipping === 0 ? 700 : undefined }}>
+                      {shipping === 0 ? 'FREE' : `Rs ${Math.round(shipping)}`}
                     </span>
                   </div>
+                  {shipping > 0 && (
+                    <div className="summary-row" style={{ marginTop: -10 }}>
+                      <span className="summary-label" style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                        Add Rs {Math.round(700 - subtotal)} more for free delivery
+                      </span>
+                    </div>
+                  )}
                   
                   <div className="summary-row">
                     <span className="summary-label">Estimated Tax </span>
@@ -397,7 +408,7 @@ const ShoppingCart = () => {
                 </div>
               ) : (
                 <div className="history-list">
-                  {orderHistory.map(order => (
+                  {orderHistory.slice(0, visibleOrders).map(order => (
                     <div key={order.id} className="history-item">
                       <div className="order-header">
                         <div className="order-info">
@@ -450,6 +461,30 @@ const ShoppingCart = () => {
                       </div>
                     </div>
                   ))}
+
+                  {/* See More / See Less — text link, right-aligned */}
+                  {orderHistory.length > ORDER_PAGE_SIZE && (
+                    <div className="see-more-row">
+                      <span className="see-more-count">
+                        Showing {Math.min(visibleOrders, orderHistory.length)} of {orderHistory.length} orders
+                      </span>
+                      {visibleOrders < orderHistory.length ? (
+                        <span
+                          className="see-more-link"
+                          onClick={() => setVisibleOrders(v => v + ORDER_PAGE_SIZE)}
+                        >
+                          See more
+                        </span>
+                      ) : (
+                        <span
+                          className="see-more-link"
+                          onClick={() => setVisibleOrders(ORDER_PAGE_SIZE)}
+                        >
+                          See less
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -457,58 +492,7 @@ const ShoppingCart = () => {
         </div>
       </div>
 
-      {/* Footer */}
-      <footer>
-        <div className="container">
-          <div className="footer-content">
-            <div className="footer-column">
-              <h3>Ecomarket</h3>
-              <p>Your trusted marketplace for sustainable, eco-friendly products. Making green shopping accessible to everyone.</p>
-              <div className="social-icons">
-                <a href="#"><i className="fab fa-facebook-f"></i></a>
-                <a href="#"><i className="fab fa-twitter"></i></a>
-                <a href="#"><i className="fab fa-instagram"></i></a>
-                <a href="#"><i className="fab fa-linkedin-in"></i></a>
-              </div>
-            </div>
-            
-            <div className="footer-column">
-              <h3>Quick Links</h3>
-              <ul className="footer-links">
-                <li><Link to="/main">Home</Link></li>
-                <li><Link to="/main#categories">Shop</Link></li>
-                <li><a href="#">Categories</a></li>
-                <li><a href="#">About Us</a></li>
-                <li><a href="#">Contact</a></li>
-              </ul>
-            </div>
-            
-            <div className="footer-column">
-              <h3>Categories</h3>
-              <ul className="footer-links">
-                <li><a href="#">Recycled Items</a></li>
-                <li><a href="#">Organic Products</a></li>
-                <li><a href="#">Energy-Efficient</a></li>
-                <li><a href="#">Reusable Household</a></li>
-                <li><a href="#">Handmade Crafts</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-column">
-              <h3>Contact Us</h3>
-              <ul className="footer-links">
-                <li><i class="fas fa-map-marker-alt"></i>Bhagwati Marg, Naxal</li>
-                        <li><i class="fas fa-phone"></i> + 977 9876543210</li>
-                        <li><i class="fas fa-envelope"></i> info@ecomarket.com</li>
-              </ul>
-            </div>
-          </div>
-          
-          <div className="copyright">
-            <p>&copy; 2026 Ecomarket. All rights reserved. | Designed with <i className="fas fa-heart" style={{color:'#ff6b6b'}}></i> for a sustainable future.</p>
-          </div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 };
