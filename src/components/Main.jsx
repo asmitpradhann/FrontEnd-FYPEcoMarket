@@ -73,6 +73,13 @@ export default function Main() {
     const [showSidebar, setShowSidebar] = useState(false);
     const [search, setSearch] = useState("");
     const [priceRange, setPriceRange] = useState(4000);
+
+    // Only refetch from the server once the price slider stops moving
+    const [debouncedPrice, setDebouncedPrice] = useState(4000);
+    useEffect(() => {
+        const t = setTimeout(() => setDebouncedPrice(priceRange), 400);
+        return () => clearTimeout(t);
+    }, [priceRange]);
     const [sortBy, setSortBy] = useState("featured");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedEcoCategory, setSelectedEcoCategory] = useState("");
@@ -267,8 +274,8 @@ export default function Main() {
                 if (selectedProductCategory) {
                     params.append('product_category', selectedProductCategory);
                 }
-                if (priceRange < 4000) {
-                    params.append('max_price', priceRange);
+                if (debouncedPrice < 4000) {
+                    params.append('max_price', debouncedPrice);
                 }
 
                 if (params.toString()) {
@@ -324,7 +331,7 @@ export default function Main() {
         };
 
         fetchProducts();
-    }, [selectedCategory, selectedProductCategory, priceRange]); // Added selectedProductCategory
+    }, [selectedCategory, selectedProductCategory, debouncedPrice]); // Added selectedProductCategory
 
     // Fetch seller products and orders
     const fetchSellerProducts = async () => {
