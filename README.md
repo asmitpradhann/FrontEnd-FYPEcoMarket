@@ -35,7 +35,6 @@ This repository contains the **Frontend application** for EcoMarket, developed a
 - **Routing**: React Router DOM (v6)
 - **Form Handling**: React Hook Form / Yup validation
 
----
 
 ## 🏗️ Architecture & Project Structure
 
