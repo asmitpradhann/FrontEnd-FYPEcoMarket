@@ -281,6 +281,11 @@ const ProductDetail = () => {
   };
 
   const buyNow = () => {
+    if (!localStorage.getItem('access')) {
+      displayMessage('Please login to buy this product');
+      setTimeout(() => navigate('/login'), 2000);
+      return;
+    }
     addToCartHandler();
     setTimeout(() => {
       displayMessage('Redirecting to cart...');
@@ -300,7 +305,12 @@ const ProductDetail = () => {
       displayMessage(`Added "${productName}" to cart!`);
     } catch (error) {
       console.error('Error adding to cart:', error);
-      displayMessage('Error adding item to cart');
+      if (error.response?.status === 401) {
+        displayMessage('Please login to add items to cart');
+        setTimeout(() => navigate('/login'), 2000);
+      } else {
+        displayMessage('Error adding item to cart');
+      }
     }
   };
 

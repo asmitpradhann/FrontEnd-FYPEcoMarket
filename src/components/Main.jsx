@@ -73,6 +73,13 @@ export default function Main() {
     const [showSidebar, setShowSidebar] = useState(false);
     const [search, setSearch] = useState("");
     const [priceRange, setPriceRange] = useState(4000);
+
+    // Only refetch from the server once the price slider stops moving
+    const [debouncedPrice, setDebouncedPrice] = useState(4000);
+    useEffect(() => {
+        const t = setTimeout(() => setDebouncedPrice(priceRange), 400);
+        return () => clearTimeout(t);
+    }, [priceRange]);
     const [sortBy, setSortBy] = useState("featured");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedEcoCategory, setSelectedEcoCategory] = useState("");
@@ -179,12 +186,14 @@ export default function Main() {
         const initializeUser = async () => {
             const userInfo = getUserFromToken();
 
-            try {
-                const cartCount = await cartService.getCartCount();
-                setCartItems(cartCount);
-            } catch (error) {
-                console.error('Error getting cart count:', error);
-                setCartItems(0);
+            if (userInfo) {
+                try {
+                    const cartCount = await cartService.getCartCount();
+                    setCartItems(cartCount);
+                } catch (error) {
+                    console.error('Error getting cart count:', error);
+                    setCartItems(0);
+                }
             }
 
             // Initialize wishlist
@@ -265,8 +274,8 @@ export default function Main() {
                 if (selectedProductCategory) {
                     params.append('product_category', selectedProductCategory);
                 }
-                if (priceRange < 4000) {
-                    params.append('max_price', priceRange);
+                if (debouncedPrice < 4000) {
+                    params.append('max_price', debouncedPrice);
                 }
 
                 if (params.toString()) {
@@ -322,7 +331,7 @@ export default function Main() {
         };
 
         fetchProducts();
-    }, [selectedCategory, selectedProductCategory, priceRange]); // Added selectedProductCategory
+    }, [selectedCategory, selectedProductCategory, debouncedPrice]); // Added selectedProductCategory
 
     // Fetch seller products and orders
     const fetchSellerProducts = async () => {
@@ -343,6 +352,7 @@ export default function Main() {
         }
     };
 
+    
     useEffect(() => {
         if (user?.role === 'seller' && showSellerPanel) {
             if (sellerTab === 'products') {
@@ -355,6 +365,10 @@ export default function Main() {
 
     // Fetch leaderboard top 5
     useEffect(() => {
+        if (!localStorage.getItem('access')) {  // leaderboard needs login
+            setLeaderboardLoading(false);
+            return;
+        }
         axiosInstance.get('/auth/green-points/leaderboard/')
             .then(res => setLeaderboardData(res.data.leaderboard.slice(0, 5)))
             .catch(() => setLeaderboardData([]))
@@ -563,6 +577,12 @@ export default function Main() {
                                 <span className="badge">
                                     {cartItems}</span>
                             </div>
+                            {!userLoading && !user ? (
+                            <div className="nav-actions">
+                                <button className="btn btn-login" onClick={() => navigate('/login')}>Login</button>
+                                <button className="btn btn-signup" onClick={() => navigate('/register')}>Sign Up</button>
+                            </div>
+                            ) : (
                             <div className="user-menu-container">
                                 <div className="user-menu"
                                     onClick={
@@ -621,6 +641,7 @@ export default function Main() {
                                     </div>
                                 )
                             } </div>
+                            )}
                         </div>
                     </nav>
                 </div>

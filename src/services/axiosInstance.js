@@ -46,12 +46,14 @@ axiosInstance.interceptors.response.use(
           localStorage.removeItem("refresh");
           window.location.href = "/login";
         }
-      } else {
+      } else if (localStorage.getItem("access")) {
+        // Logged-in session with no way to refresh: send to login
         console.warn("No refresh token available. Redirecting to login...");
         localStorage.removeItem("access");
         localStorage.removeItem("refresh");
         window.location.href = "/login";
       }
+      // Guests (no token) just get the 401 error, so public pages keep working
     }
 
     return Promise.reject(error);

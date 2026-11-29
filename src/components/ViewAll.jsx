@@ -33,6 +33,13 @@ export default function ViewAll() {
     const [productCategory, setProductCategory] = useState(() => searchParams.get('category') || '');
     const [ecoCategory, setEcoCategory] = useState(() => searchParams.get('eco_category') || '');
     const [priceRange, setPriceRange] = useState(4000);
+
+    // Only refetch from the server once the price slider stops moving
+    const [debouncedPrice, setDebouncedPrice] = useState(4000);
+    useEffect(() => {
+        const t = setTimeout(() => setDebouncedPrice(priceRange), 400);
+        return () => clearTimeout(t);
+    }, [priceRange]);
     const [minRating, setMinRating] = useState(0);
     const [inStockOnly, setInStockOnly] = useState(false);
     const [sortBy, setSortBy] = useState('featured');
@@ -84,7 +91,7 @@ export default function ViewAll() {
                 if (productCategory) params.append('product_category', productCategory);
                 if (ecoCategory) params.append('category', ecoCategory);
                 if (searchQuery.trim()) params.append('search', searchQuery.trim());
-                if (priceRange < 4000) params.append('max_price', priceRange);
+                if (debouncedPrice < 4000) params.append('max_price', debouncedPrice);
                 const url = '/products/' + (params.toString() ? '?' + params.toString() : '');
                 const res = await axiosInstance.get(url);
                 setProducts(res.data);
@@ -92,7 +99,7 @@ export default function ViewAll() {
             finally { setLoading(false); }
         };
         fetch();
-    }, [productCategory, ecoCategory, searchQuery, priceRange]);
+    }, [productCategory, ecoCategory, searchQuery, debouncedPrice]);
 
     // Client-side filters (rating, stock, sort)
     const filteredProducts = useMemo(() => {
