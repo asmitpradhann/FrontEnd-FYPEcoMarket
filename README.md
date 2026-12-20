@@ -1,4 +1,4 @@
-# 🌿 EcoMarket — Sustainable E-Commerce Platform (Frontend)
+# EcoMarket — Sustainable E-Commerce Platform (Frontend)
 
 [![React](https://img.shields.io/badge/React-18.x-61DAFB?logo=react&logoColor=white)](https://reactjs.org/)
 [![TypeScript/JavaScript](https://img.shields.io/badge/Language-JavaScript/ES6+-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
@@ -9,7 +9,7 @@
 
 ## 📌 Project Overview
 
-**EcoMarket** is a modern e-commerce web platform designed to promote sustainable shopping by connecting eco-conscious consumers with verified eco-friendly vendors. 
+**EcoMarket** is a modern e-commerce web platform designed to promote sustainable shopping by connecting eco-conscious consumers with verified eco-friendly vendors and other many features. 
 
 This repository contains the **Frontend application** for EcoMarket, developed as a Final Year Capstone Project (FYP). The client-side application focuses on responsive UI design, seamless state management, secure authentication flows, and an intuitive shopping experience.
 
